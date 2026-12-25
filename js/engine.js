@@ -39,7 +39,7 @@ export function engine(S, bank, o = {}) {
   E.undo = () => { const g = S.ops.pop(); if (!g) return false; S.led.forEach(e => { if (e.g === g && !e.x) e.x = 'undo'; else if (e.x === g) e.x = null }); return true };
   E.flip = id => { const e = S.led.find(e => e.id === id); if (e) e.x = e.x ? null : 'host' };
   const total = (w, m, run) => sum(live().filter(e => e.w === w && (!m || e.m === m) && (run == null || e.key.startsWith(m + '.' + run + '.'))).map(e => e.p)); E.total = total;
-  const rank = rows => { rows = rows.sort((a, b) => b.p - a.p || a.name.localeCompare(b.name)); let r = 0, pv = null; rows.forEach(x => { if (x.p !== pv) { r++; pv = x.p } x.rank = r }); return rows };
+  const rank = rows => { rows = rows.sort((a, b) => b.p - a.p || a.name.localeCompare(b.name)); let r = 0, pv = null; rows.forEach(x => { if (x.p !== pv) { r++; pv = x.p } x.rank = r }); const neg = rows.some(x => x.p < 0); rows.forEach(x => { x.none = x.p === 0 && !neg; x.tie = !x.none && rows.filter(y => y.p === x.p).length > 1 }); return rows };
   const row = (w, p) => ({w, name: E.name(w), p, color: w[0] === 't' ? tm(w.slice(2))?.color : tm(pl(w.slice(2))?.team)?.color});
   E.table = (k, m) => { const ws = new Set((k === 't' ? S.teams.map(t => 't:' + t.id) : S.players.filter(p => !p.left).map(p => 'p:' + p.id))); live().forEach(e => { if (e.w[0] === k && E.who(e.w)) ws.add(e.w) });
     if (m === 'X02' || m === 'X03') { const best = {}; (S.M[m]?.runs || []).forEach(r => { if (r.who[0] === k) best[r.who] = Math.max(best[r.who] ?? 0, r.prize) }); return rank(Object.entries(best).filter(([w]) => E.who(w)).map(([w, p]) => row(w, p))) }

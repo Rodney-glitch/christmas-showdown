@@ -56,3 +56,4 @@ html.tv{font-size:min(1.3vw,2.31vh)}html.tv.huge{font-size:min(1.5vw,2.67vh)}
 .ordr li{display:flex;align-items:center;gap:10px;background:var(--ivory);color:var(--ink);border-radius:14px;padding:10px 10px 10px 14px;font-weight:600;margin-bottom:9px}.ordr span{flex:1}.ordr button{width:46px;height:46px;border:0;border-radius:10px;background:#e2d6b8;font-size:20px;cursor:pointer}.ordr button:disabled{opacity:.3}
 .ph .cups{width:100%;gap:5px;grid-template-columns:repeat(6,1fr)}.ph .cup{height:58px;border-top-width:4px}.ph .cup b{font-size:20px}.ph .cup i{font-size:10px;margin:0}.pal{display:grid;grid-template-columns:repeat(5,1fr);gap:8px}.pal button{border:0;background:none;padding:0;cursor:pointer}.pal .cup{height:72px}
 #net{position:fixed;left:0;right:0;top:0;background:var(--wine);text-align:center;font-weight:600;padding:9px;z-index:40;font-size:15px}
+.scr li b small{font:600 .7em Fig;opacity:.8;margin-left:.35em}
