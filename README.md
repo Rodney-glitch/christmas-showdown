@@ -41,3 +41,5 @@ The full guide is on the host page, under **Settings and help**.
 ## Pictures
 
 Pictures come from Wikimedia Commons, Openverse and Flickr under open licenses or in the public domain. The credit for each one appears on the TV when the answer is revealed. Brand logos belong to their owners and are used only as quiz clues.
+
+Before publishing a change, run `node stamp.mjs`. It gives the scripts and stylesheets a new version, so a refresh always loads a matching set.
