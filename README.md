@@ -22,7 +22,7 @@ The full guide is on the host page, under **Settings and help**.
 - The site is plain HTML, CSS and JavaScript with no build step. Any static web host can serve it.
 - `js/engine.js` holds the rules and scoring for every game. It runs in the host's browser.
 - The host's browser sends the server two things: its private state, and a public view that contains only what may be shown. The TV and phones can read only the public view, so answers aren't sent before the host reveals them.
-- Guess the Logo starts gift-wrapped, and pieces of paper come off in step with the timer on every screen. The host can peel more, unwrap it all, or switch the wrapping on or off for any game with pictures.
+- Guess the Logo starts gift-wrapped, and pieces of paper come off in step with the timer on every screen. The host can peel more, unwrap it all, or switch the wrapping on or off for any game with pictures. Right answers there also score more the sooner they arrive, up to double. Paused time is not counted.
 - Games that used to need typing show four answers to tap. Each question can carry its own wrong answers (`w`), and the app fills any gaps. The choices are shuffled, and nothing sent to the TV or phones says which one is right until the reveal. The host can switch a game back to typing on the Questions tab.
 - `supabase/schema.sql` is the database. Votes, deadlines and the one-vote rule are enforced there. The tables can't be read directly.
 - If the internet drops, the host and a TV window on the same computer keep working. Phones reconnect when it comes back.

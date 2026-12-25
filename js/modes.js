@@ -29,7 +29,7 @@ export const MODES = [
   {id: 'X02', ic: '⛰️', t: 'Road to a Million', cat: 'special', mech: 'climb', by: 'p', secs: 0, pts: 0, how: ['One player climbs ten questions, each worth more than the last.', 'Levels 4 and 7 are safe. A wrong answer drops you back to the last safe level.', 'You have three helpers: narrow it down, ask the audience and ask a friend. Each works once.', 'Walk away whenever you like and keep what you have. The prizes are only points.']},
   {id: 'X03', ic: '📦', t: 'The Mystery Box Challenge', cat: 'special', mech: 'boxes', by: 'x', secs: 0, pts: 0, how: ['Fifteen boxes hide fifteen different values. Choose one to keep sealed.', 'Open the others a few at a time and watch which values disappear.', 'After each batch you get an offer. Accept it, or keep playing.', 'The prizes are only points.']}];
 export const MODE = Object.fromEntries(MODES.map(m => [m.id, m]));
-export const rulesOf = (m, tap, wrap) => [...(wrap ? ['The picture starts gift-wrapped and opens piece by piece. How soon can you tell what it is?'] : []), ...(tap && m.howC || m.how)];
+export const rulesOf = (m, tap, wrap, speed) => [...(wrap ? ['The picture starts gift-wrapped and opens piece by piece. How soon can you tell what it is?'] : []), ...(tap && m.howC || m.how), ...(speed ? ['Speed counts! A right answer scores more the sooner you send it, up to double.'] : [])];
 // typed-answer games can show four answers to tap instead
 export const TYPED = MODES.filter(m => m.howC).map(m => m.id).concat('X01');
 export const CATS = {social: 'Social', individual: 'Individual', team: 'Team', special: 'Special'};

@@ -78,3 +78,4 @@ html.tv{font-size:min(1.3vw,2.31vh)}html.tv.huge{font-size:min(1.5vw,2.67vh)}
 @keyframes bowoff{30%{transform:translate(-50%,-75%) scale(1.25) rotate(-8deg)}100%{transform:translate(-50%,-190%) scale(.8) rotate(25deg);opacity:0;visibility:hidden}}
 .calm .pw .off,.still .pw .off{animation:none;visibility:hidden}@media (prefers-reduced-motion:reduce){.pw .off{animation:none!important;visibility:hidden}}
 .ph .pw{height:clamp(150px,calc(100dvh - 470px),250px);margin:0 auto;border-radius:14px}.ph .pic:has(~ .vo.two) .pw img{max-height:none}
+.ph .kick{display:flex;gap:8px;align-items:center}.ph #spd{margin-left:auto;background:var(--gold);color:var(--ink);border-radius:99px;padding:2px 12px;font-variant-numeric:tabular-nums}#spd{font-variant-numeric:tabular-nums}

@@ -73,7 +73,7 @@ declare r xms_rooms := xms_room(p_code, p_token); begin
 -- ready-made wrong answers for events created before tap-to-answer
 create or replace function xms_wrongs(p_code text, p_token text) returns jsonb language plpgsql security definer set search_path = public as $$
 declare r xms_rooms := xms_room(p_code, p_token); begin
-  return coalesce((select jsonb_object_agg(q->>'id', jsonb_build_object('a', q->'a', 'w', q->'w')) from xms_bank b, jsonb_each(b.data) m, jsonb_array_elements(m.value) q where b.id = 1 and q ? 'w' and q ? 'a'), '{}'); end $$;
+  return coalesce((select jsonb_object_agg(q->>'id', jsonb_build_object('a', coalesce(q->'a', q->'c'), 'w', q->'w')) from xms_bank b, jsonb_each(b.data) m, jsonb_array_elements(m.value) q where b.id = 1 and q ? 'w'), '{}'); end $$;
 create or replace function xms_poll(p_code text, p_token text) returns jsonb language plpgsql security definer set search_path = public as $$
 begin return xms_live(xms_room(p_code, p_token)); end $$;
 create or replace function xms_save_bank(p_code text, p_token text, p_bank jsonb) returns jsonb language plpgsql security definer set search_path = public as $$

@@ -28,9 +28,14 @@ export function engine(S, bank, o = {}) {
   /* clock ------------------------------------------------------------------- */
   E.left = () => { const t = S.timer; return !t ? null : t.run ? Math.max(0, t.left - (now() - t.at)) : t.left };
   const tset = s => { S.timer = s > 0 ? {secs: s, left: s * 1000, at: now(), run: true} : null };
-  E.tset = tset; E.pause = () => { const t = S.timer; if (t?.run) { t.left = E.left(); t.run = false } }; E.resume = () => { const t = S.timer; if (t && !t.run && t.left > 0) { t.at = now(); t.run = true } };
-  E.extend = n => { const t = S.timer; if (!t) return; E.peelN?.(true); const l = E.left(); t.left = Math.max(0, l + n * 1000); t.at = now(); t.secs = Math.max(t.secs, Math.ceil(t.left / 1000)); if (l === 0) t.run = true };
-  const tstop = () => { S.timer = null };
+  E.tset = tset; E.pause = () => { const t = S.timer; if (t?.run) { t.left = E.left(); t.run = false; spRun(false) } }; E.resume = () => { const t = S.timer; if (t && !t.run && t.left > 0) { t.at = now(); t.run = true; spRun(true) } };
+  E.extend = n => { const t = S.timer; if (!t) return; E.peelN?.(true); const l = E.left(); t.left = Math.max(0, l + n * 1000); t.at = now(); t.secs = Math.max(t.secs, Math.ceil(t.left / 1000)); if (l === 0) t.run = true; if (t.run) spRun(true) };
+  // speed bonus: counts only the time a question was really open. runs = stretches of play, o = when the server's own clock for these votes began
+  const spD = () => { const m = S.cur && S.scr === 'mode' && S.M[S.cur]; return m && MODE[S.cur].mech === 'ask' ? m.d?.[m.q?.[m.i]]?.sp : null };
+  const spRun = on => { const s = spD(); if (!s) return; const l = s.runs.at(-1), live = l && l[1] == null; if (on && !live) { s.runs.push([now(), null]); s.o ??= now() } if (!on && live) l[1] = now() };
+  const spAt = (s, t) => s.runs.reduce((a, [b, e]) => a + Math.max(0, Math.min(e ?? t, t) - b), 0);
+  const spLeave = () => { spRun(false); const s = spD(); if (s) s.o = null };
+  const tstop = () => { spRun(false); S.timer = null };
   /* scores ------------------------------------------------------------------ */
   const live = () => S.led.filter(e => !e.x);
   const award = (key, w, p, r) => { p = Math.round(p); const cur = S.led.find(e => e.key === key && e.w === w && !e.x); if (cur && cur.p === p) return; if (cur) cur.x = G || uid(); if (p) S.led.push({id: uid(), key, m: key.split('.')[0], w, p, r, at: now(), g: G}) };
@@ -46,13 +51,14 @@ export function engine(S, bank, o = {}) {
     return rank([...ws].map(w => row(w, total(w, m)))) };
   E.places = k => { const pts = {}; for (const m of MODES) { if (m.cat === 'social' || !S.M[m.id]) continue; E.table(k, m.id).filter(r => r.p > 0).forEach(r => { pts[r.w] = (pts[r.w] || 0) + ([10, 5, 3, 1][r.rank - 1] || 0) }) } return rank((k === 't' ? S.teams.map(t => 't:' + t.id) : S.players.filter(p => !p.left).map(p => 'p:' + p.id)).map(w => row(w, pts[w] || 0))) };
   /* running a mode ---------------------------------------------------------- */
-  E.cfg = id => ({peel: id === 'I04', secs: MODE[id].secs, pts: MODE[id].pts, n: 0, mix: false, sel: null, shuf: true, clue: true, choice: true, full: false, neg: false, dbl: true, swap: true, first: false, partial: true, ...(S.cfg[id] || {})});
+  E.cfg = id => ({peel: id === 'I04', speed: id === 'I04', secs: MODE[id].secs, pts: MODE[id].pts, n: 0, mix: false, sel: null, shuf: true, clue: true, choice: true, full: false, neg: false, dbl: true, swap: true, first: false, partial: true, ...(S.cfg[id] || {})});
+  E.speedy = id => MODE[id].mech === 'ask' && MODE[id].cat !== 'social' && E.cfg(id).speed && E.cfg(id).secs > 0;
   E.wraps = id => MODE[id].mech === 'ask' && E.cfg(id).peel && (bank[id] || []).some(q => q.img?.f);
   E.pool = id => { const c = E.cfg(id), all = (bank[id] || []).filter(q => !q.final && !q.off); return c.sel ? all.filter(q => c.sel.includes(q.id)) : all };
   const M = () => S.M[S.cur], K = (q, tag) => `${S.cur}.${M().run}.${q}${tag ? '.' + tag : ''}`, Q = id => (bank[S.cur] || []).find(q => q.id === id) || M().extra?.find(q => q.id === id);
   E.m = M; E.K = K; E.q = () => { const m = S.cur && M(); return m ? Q(m.q?.[m.i]) : null }; E.Q = Q;
   const D = (id = M().q[M().i]) => (M().d[id] ||= {ans: {}, hand: {}}); E.D = D;
-  E.start = id => { S.show = null; S.cur = id; S.scr = 'mode'; tstop(); if (S.M[id] && S.M[id].st !== 'done') return; if (S.M[id]) return E.restart(id); begin(id, 1) };
+  E.start = id => { spLeave(); S.show = null; S.cur = id; S.scr = 'mode'; tstop(); if (S.M[id] && S.M[id].st !== 'done') return; if (S.M[id]) return E.restart(id); begin(id, 1) };
   const begin = (id, run) => { const c = E.cfg(id), mech = MODE[id].mech; let q = E.pool(id); if (c.mix || (c.n && c.n < q.length && !c.sel)) q = mech === 'climb' || mech === 'board' || mech === 'gifts' ? q : shuffle(q); if (c.n && mech !== 'bee' && mech !== 'climb') q = q.slice(0, c.n);
     const m = S.M[id] = {run, st: 'on', ph: 'rules', q: q.map(x => x.id), i: 0, d: {}, extra: []}; if (mech === 'climb' || mech === 'boxes') m.runs = []; if (mech === 'gifts' || mech === 'board') { m.turn = S.teams[0]?.id; m.used = [] } if (mech === 'board') m.dbl = c.dbl ? shuffle(q.map(x => x.id)).slice(0, 2) : [] };
   // questions were switched on or off, added or deleted: update a game that is already running, without touching what was played
@@ -70,10 +76,10 @@ export function engine(S, bank, o = {}) {
   E.restart = op(id => { const run = (S.M[id]?.run || 0) + 1; live().filter(e => e.m === id).forEach(e => e.x = G); S.cur = id; S.scr = 'mode'; S.show = null; tstop(); begin(id, run) });
   E.resetAll = () => { S.led = []; S.ops = []; S.M = {}; S.cur = null; S.scr = 'lobby'; S.show = null; tstop() };
   E.finish = () => { if (S.cur) M().st = 'done'; tstop(); S.scr = 'scores'; S.show = {k: 'mode', m: S.cur} };
-  E.hub = () => { E.pause(); S.scr = 'hub'; S.show = null }; E.lobby = () => { E.pause(); S.scr = 'lobby'; S.show = null }; E.back = () => { S.scr = S.cur ? 'mode' : 'hub'; S.show = null };
-  E.scores = (k = 'all') => { E.pause(); S.scr = 'scores'; S.show = {k, m: S.cur} }; E.final = () => { tstop(); S.scr = 'final'; S.show = null };
+  E.hub = () => { E.pause(); spLeave(); S.scr = 'hub'; S.show = null }; E.lobby = () => { E.pause(); spLeave(); S.scr = 'lobby'; S.show = null }; E.back = () => { S.scr = S.cur ? 'mode' : 'hub'; S.show = null };
+  E.scores = (k = 'all') => { E.pause(); spLeave(); S.scr = 'scores'; S.show = {k, m: S.cur} }; E.final = () => { spLeave(); tstop(); S.scr = 'final'; S.show = null };
   E.play = () => { const m = M(), k = MODE[S.cur].mech; if (m.ph !== 'rules') return; ({ask: () => m.ph = 'ready', cups: () => m.ph = 'ready', bee: () => m.ph = 'pick', survey: () => svInit(), ladder: () => ladInit(), gifts: () => m.ph = 'pick', board: () => m.ph = 'board', climb: () => m.ph = 'who', boxes: () => m.ph = 'who'})[k]() };
-  E.go = i => { const m = M(); if (i < 0) return; if (i >= m.q.length) return E.finish(); m.i = i; tstop(); const k = MODE[S.cur].mech, d = m.d[m.q[i]]; if (k === 'survey') svInit(); else if (k === 'ladder') ladInit(); else m.ph = d?.rev ? 'reveal' : 'ready' };
+  E.go = i => { const m = M(); if (i < 0) return; if (i >= m.q.length) return E.finish(); spLeave(); m.i = i; tstop(); const k = MODE[S.cur].mech, d = m.d[m.q[i]]; if (k === 'survey') svInit(); else if (k === 'ladder') ladInit(); else m.ph = d?.rev ? 'reveal' : 'ready' };
   E.next = () => E.go(M().i + 1); E.prev = () => E.go(M().i - 1);
   E.again = op(() => { const m = M(), id = m.q[m.i], k = K(id); live().filter(e => e.key === k || e.key.startsWith(k + '.')).forEach(e => e.x = G); const att = (m.d[id]?.att || 0) + 1; delete m.d[id]; D(id).att = att; tstop(); const mech = MODE[S.cur].mech; if (mech === 'survey') svInit(); else if (mech === 'ladder') ladInit(); else m.ph = 'ready' });
   /* shared question flow (18 modes) ----------------------------------------- */
@@ -98,12 +104,15 @@ export function engine(S, bank, o = {}) {
     if (kind() === 'mc' && !d.o) { const ids = E.opts(q).map(x => x[0]); d.o = MODE[S.cur].mix && c.shuf ? shuffle(ids) : ids }
     if (kind() === 'order' && !d.o) { do d.o = shuffle(q.items.map(x => x[0])); while (d.o.join() === q.ord.join()) }
     if (c.peel && q.img?.f && !d.peel && !d.rev && !Object.keys(d.ans).length) { const mid = i => [1, 2].includes(i / 6 | 0) && i % 6 > 0 && i % 6 < 5, k = shuffle([...Array(PN).keys()]).map((i, j) => [i, j + (mid(i) ? 11 : 0)]); d.peel = k.sort((a, b) => a[1] - b[1]).map(x => x[0]) } // edges tend to go first, the middle last
-    m.ph = 'open'; tset(c.secs) };
+    if (c.speed && c.secs && MODE[S.cur].cat !== 'social' && !d.sp && !d.rev && !Object.keys(d.ans).length) d.sp = {win: c.secs * 1000, runs: [], o: null};
+    m.ph = 'open'; tset(c.secs); spRun(true) };
   E.close = () => { const m = M(); if (['open', 'look', 'play'].includes(m.ph)) { E.peelN(true); m.ph = 'closed'; tstop() } };
   E.setAns = (w, a, ms = null) => { const d = D(); if (a == null || a === '') delete d.ans[w]; else d.ans[w] = {a, ms, src: 'host'} };
   E.setHand = (k, n) => { D().hand[k] = Math.max(0, n | 0) };
   E.counts = (q, d) => Object.fromEntries(E.opts(q).map(([k]) => [k, (d.hand[k] || 0) + Object.values(d.ans).filter(x => x.a === k).length]));
-  E.judge = (q, d, w) => { const x = d.ans[w], c = E.cfg(S.cur), P = E.worth(q); if (d.mark?.[w] != null) return {p: d.mark[w] ? P : 0, v: d.mark[w] ? 'yes' : 'no'}; if (!x) return {p: 0, v: 'none'};
+  E.judge = (q, d, w) => { const j = judge1(q, d, w), x = d.ans[w]; if (j.v === 'yes' && d.sp && x?.el != null && judge1(q, {...d, mark: null}, w).v === 'yes') j.p += E.bonusAt(j.p, d.sp, x.el); return j };
+  E.bonusAt = (p, s, el) => Math.round(p * Math.max(0, 1 - el / s.win) / 10) * 10;
+  const judge1 = (q, d, w) => { const x = d.ans[w], c = E.cfg(S.cur), P = E.worth(q); if (d.mark?.[w] != null) return {p: d.mark[w] ? P : 0, v: d.mark[w] ? 'yes' : 'no'}; if (!x) return {p: 0, v: 'none'};
     if (MODE[S.cur].plural) { const n = E.counts(q, d), mx = Math.max(...Object.values(n)); return n[x.a] === mx && mx > 0 ? {p: P, v: 'yes'} : {p: 0, v: 'no'} }
     if (MODE[S.cur].cat === 'social') return {p: 0, v: 'poll'};
     if (E.kd(q) === 'mc') return x.a === E.cc(q) ? {p: P, v: 'yes'} : {p: 0, v: 'no'};
@@ -128,7 +137,7 @@ export function engine(S, bank, o = {}) {
     if (k === 'climb' && m.r?.poll) return mk(K(m.r.qid, `${m.runs.length}aud`), m.r.poll === 'open', {kind: 'mc', by: 'p', opts: m.r.o.filter(x => !m.r.rem.includes(x)), only: actP().filter(w => w !== m.r.who).map(E.sv)});
     return null };
   E.syncVotes = (key, votes) => { const v = E.vote(); if (!v || v.key !== key) return false; const m = M(), k = MODE[S.cur].mech; let ch = false;
-    for (const x of votes) { const w = fromSv(x.w); if (!E.who(w)) continue; const val = {a: x.a, ms: x.ms, src: 'phone'};
+    for (const x of votes) { const w = fromSv(x.w); if (!E.who(w)) continue; const sp = k === 'ask' && D().sp, val = {a: x.a, ms: x.ms, src: 'phone', ...(sp?.o != null && x.ms != null ? {el: Math.round(spAt(sp, sp.o + x.ms))} : {})};
       const box = k === 'ladder' ? D().a : k === 'climb' ? m.r.av : k === 'board' ? (m.ph === 'wager' ? m.f.w : m.f.ans) : D().ans;
       if (k === 'board' && m.ph === 'wager') { if (box[w] == null) { box[w] = Math.min(x.a, E.maxWager(w)); ch = true } continue }
       if (!box[w] || (box[w].src === 'phone' && JSON.stringify(box[w].a) !== JSON.stringify(x.a))) { box[w] = val; ch = true } } return ch };
@@ -235,11 +244,11 @@ export function engine(S, bank, o = {}) {
     else if (S.scr === 'scores') { const k = S.show?.k, m = S.show?.m, tb = f => [['p', 'Individual'], ['t', 'Teams']].map(([w, t]) => ({t, rows: f(w).filter(r => r.p !== 0 || w === 't').slice(0, 10)}));
       if (k === 'mode' && m) { P.mode = m; P.title = MODE[m].t; P.tables = tb(w => E.table(w, m)).filter((t, i) => MODE[m].by === 'x' ? t.rows.length : i === (MODE[m].by === 't' ? 1 : 0)); if (MODE[m].cat === 'social' && !MODE[m].plural) { P.title = 'Thanks for voting!'; P.tables = tb(w => E.table(w)) } } else if (k === 'place') { P.title = 'Event points'; P.tables = tb(w => E.places(w)) } else { P.title = 'Leaderboard'; P.tables = tb(w => E.table(w)) } P.party = 's' + S.led.length }
     else if (S.scr === 'final') { const top = (k, t) => { const r = E.table(k).filter(x => x.p > 0 && x.rank === 1); return r.length ? [{t: r.length > 1 ? t + 's' : t, n: r.map(x => x.name), p: r[0].p}] : [] }; P.champs = [...top('p', 'Individual champion'), ...top('t', 'Team champion'), ...(S.awards || []).map(a => ({t: a.t, n: [a.n]}))]; P.party = 'f' }
-    else if (S.scr === 'mode' && S.cur) { P.mode = S.cur; const m = M(), md = MODE[S.cur]; if (m.ph === 'rules' || (md.mech === 'bee' && m.ph === 'pick')) { P.scr = 'rules'; if (md.howC && E.cfg(S.cur).choice) P.tap = true; if (E.wraps(S.cur)) P.wrap = true } else Object.assign(P, V[md.mech](m, md)); const v = E.vote(); if (v) P.vote = {key: v.key, kind: v.kind, by: v.by, open: v.open, edit: v.edit, ...(v.len ? {len: v.len} : {}), ...(v.max ? {max: v.max} : {}), ...(v.only ? {only: v.only} : {}), ...(v.spokes ? {spokes: v.spokes} : {}), ...(md.mech === 'board' ? {label: m.ph === 'wager' ? 'Your team’s wager' : 'Your team’s answer'} : {})} }
+    else if (S.scr === 'mode' && S.cur) { P.mode = S.cur; const m = M(), md = MODE[S.cur]; if (m.ph === 'rules' || (md.mech === 'bee' && m.ph === 'pick')) { P.scr = 'rules'; if (md.howC && E.cfg(S.cur).choice) P.tap = true; if (E.wraps(S.cur)) P.wrap = true; if (E.speedy(S.cur)) P.speed = true } else Object.assign(P, V[md.mech](m, md)); const v = E.vote(); if (v) P.vote = {key: v.key, kind: v.kind, by: v.by, open: v.open, edit: v.edit, ...(v.len ? {len: v.len} : {}), ...(v.max ? {max: v.max} : {}), ...(v.only ? {only: v.only} : {}), ...(v.spokes ? {spokes: v.spokes} : {}), ...(md.mech === 'board' ? {label: m.ph === 'wager' ? 'Your team’s wager' : 'Your team’s answer'} : {})} }
     return P };
   const V = {
     ask: (m, md) => { const q = E.q(), d = D(), c = E.cfg(S.cur), P = {scr: 'ask', ph: m.ph, n: m.i + 1, total: m.q.length, kind: E.kd(q), label: S.cur === 'S01' ? 'Case' : 'Question', ...(q.sub ? {sub: q.sub} : {})}; if (m.ph === 'ready') return P;
-      const pic = q.img?.f; Object.assign(P, {t: q.t, got: Object.keys(d.ans).length, exp: E.elig(S.cur).filter(w => md.by === 't' || E.who(w).pid).length, ...(md.emoji ? {emoji: true} : {}), ...(pic ? {img: pic} : {}), ...(pic && d.peel && m.ph !== 'reveal' ? {peel: {o: d.peel, n: E.peelN(), more: d.px || 0}} : {}), ...(q.fb && (!pic || d.clue || (md.cat === 'team' && c.clue)) ? {clue: q.fb} : {}), ...(q.pts && q.pts !== md.pts ? {pts: q.pts} : {})});
+      const pic = q.img?.f; Object.assign(P, {t: q.t, got: Object.keys(d.ans).length, exp: E.elig(S.cur).filter(w => md.by === 't' || E.who(w).pid).length, ...(md.emoji ? {emoji: true} : {}), ...(pic ? {img: pic} : {}), ...(pic && d.peel && m.ph !== 'reveal' ? {peel: {o: d.peel, n: E.peelN(), more: d.px || 0}} : {}), ...(d.sp && m.ph === 'open' ? {speed: {p: E.worth(q), win: d.sp.win, at: Math.round(spAt(d.sp, now()))}} : {}), ...(q.fb && (!pic || d.clue || (md.cat === 'team' && c.clue)) ? {clue: q.fb} : {}), ...(q.pts && q.pts !== md.pts ? {pts: q.pts} : {})});
       if (E.kd(q) === 'mc') { const L = Object.fromEntries(E.opts(q)); P.opts = (d.o || Object.keys(L)).map(k => [k, L[k]]) } if (md.kind === 'order') { const L = Object.fromEntries(q.items); P.items = d.o.map(k => [k, L[k]]) }
       if (m.ph === 'reveal') { const by = winp(q.id, ['', 'b', 'sing']), scored = md.cat !== 'social' || md.plural; if (pic && q.img.cr) P.credit = q.img.cr;
         const r = P.res = {counts: E.kd(q) === 'mc' ? E.counts(q, d) : {}, ok: E.kd(q) === 'mc' && E.cc(q) ? [E.cc(q)] : [], ...(scored ? {win: winl(by), pts: pts(by)} : {}), ...(q.x ? {x: q.x} : {})};
