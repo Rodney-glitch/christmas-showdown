@@ -41,7 +41,7 @@ export function engine(S, bank, o = {}) {
   const award = (key, w, p, r) => { p = Math.round(p); const cur = S.led.find(e => e.key === key && e.w === w && !e.x); if (cur && cur.p === p) return; if (cur) cur.x = G || uid(); if (p) S.led.push({id: uid(), key, m: key.split('.')[0], w, p, r, at: now(), g: G}) };
   E.given = (key, w) => S.led.find(e => e.key === key && e.w === w && !e.x)?.p || 0;
   E.manual = op((w, p, r) => award('man.' + uid(), w, p, r || 'Host adjustment'));
-  E.undo = () => { const g = S.ops.pop(); if (!g) return false; S.led.forEach(e => { if (e.g === g && !e.x) e.x = 'undo'; else if (e.x === g) e.x = null }); return true };
+  E.undo = () => { if (S.last && S.ops.at(-1) === S.last.g) return E.unreset(); const g = S.ops.pop(); if (!g) return false; S.led.forEach(e => { if (e.g === g && !e.x) e.x = 'undo'; else if (e.x === g) e.x = null }); return true };
   E.flip = id => { const e = S.led.find(e => e.id === id); if (e) e.x = e.x ? null : 'host' };
   const total = (w, m, run) => sum(live().filter(e => e.w === w && (!m || e.m === m) && (run == null || e.key.startsWith(m + '.' + run + '.'))).map(e => e.p)); E.total = total;
   const rank = rows => { rows = rows.sort((a, b) => b.p - a.p || a.name.localeCompare(b.name)); let r = 0, pv = null; rows.forEach(x => { if (x.p !== pv) { r++; pv = x.p } x.rank = r }); const neg = rows.some(x => x.p < 0); rows.forEach(x => { x.none = x.p === 0 && !neg; x.tie = !x.none && rows.filter(y => y.p === x.p).length > 1 }); return rows };
@@ -58,7 +58,9 @@ export function engine(S, bank, o = {}) {
   const M = () => S.M[S.cur], K = (q, tag) => `${S.cur}.${M().run}.${q}${tag ? '.' + tag : ''}`, Q = id => (bank[S.cur] || []).find(q => q.id === id) || M().extra?.find(q => q.id === id);
   E.m = M; E.K = K; E.q = () => { const m = S.cur && M(); return m ? Q(m.q?.[m.i]) : null }; E.Q = Q;
   const D = (id = M().q[M().i]) => (M().d[id] ||= {ans: {}, hand: {}}); E.D = D;
-  E.start = id => { spLeave(); S.show = null; S.cur = id; S.scr = 'mode'; tstop(); if (S.M[id] && S.M[id].st !== 'done') return; if (S.M[id]) return E.restart(id); begin(id, 1) };
+  // once a new game starts, a reset is final: "Undo last score" must not bring its points back
+  const keepReset = () => { const l = S.last; if (!l) return; const gone = new Set([l.g, ...S.led.filter(e => e.x === l.g).map(e => e.g)]); S.ops = S.ops.filter(g => !gone.has(g)); delete S.last };
+  E.start = id => { spLeave(); keepReset(); S.show = null; S.cur = id; S.scr = 'mode'; tstop(); if (S.M[id] && S.M[id].st !== 'done') return; if (S.M[id]) return E.restart(id); begin(id, (S.runs?.[id] || 0) + 1) };
   const begin = (id, run) => { const c = E.cfg(id), mech = MODE[id].mech; let q = E.pool(id); if (c.mix || (c.n && c.n < q.length && !c.sel)) q = mech === 'climb' || mech === 'board' || mech === 'gifts' ? q : shuffle(q); if (c.n && mech !== 'bee' && mech !== 'climb') q = q.slice(0, c.n);
     const m = S.M[id] = {run, st: 'on', ph: 'rules', q: q.map(x => x.id), i: 0, d: {}, extra: []}; if (mech === 'climb' || mech === 'boxes') m.runs = []; if (mech === 'gifts' || mech === 'board') { m.turn = S.teams[0]?.id; m.used = [] } if (mech === 'board') m.dbl = c.dbl ? shuffle(q.map(x => x.id)).slice(0, 2) : [] };
   // questions were switched on or off, added or deleted: update a game that is already running, without touching what was played
@@ -79,7 +81,11 @@ export function engine(S, bank, o = {}) {
     if (!m.q.length) { delete S.M[id]; if (S.cur === id) { S.cur = null; tstop(); if (S.scr === 'mode') S.scr = 'hub' } return }
     m.i = Math.min(past.length, m.q.length - 1); if (S.cur !== id) { const was = S.cur, scr = S.scr; if (['survey', 'ladder'].includes(MODE[id].mech)) { S.cur = id; E.go(m.i); S.cur = was; S.scr = scr } else m.ph = m.d[m.q[m.i]]?.rev ? 'reveal' : 'ready' } else E.go(m.i) };
   E.restart = op(id => { const run = (S.M[id]?.run || 0) + 1; live().filter(e => e.m === id).forEach(e => e.x = G); S.cur = id; S.scr = 'mode'; S.show = null; tstop(); begin(id, run) });
-  E.resetAll = () => { S.led = []; S.ops = []; S.M = {}; S.cur = null; S.scr = 'lobby'; S.show = null; tstop() };
+  // back to "not played": one game, or every game with no id. S.runs keeps old phone answers from matching a new round, S.last lets the host change their mind
+  E.reset = op(id => { const ids = id ? [id] : Object.keys(S.M); spLeave(); keepReset(); S.last = {g: G, M: {}}; for (const i of ids) if (S.M[i]) { S.last.M[i] = S.M[i]; (S.runs ||= {})[i] = S.M[i].run; delete S.M[i] }
+    live().filter(e => !id || e.m === id).forEach(e => e.x = G); if (!id || S.cur === id) { S.cur = null; S.show = null; tstop(); if (S.scr !== 'lobby') S.scr = 'hub' } });
+  E.unreset = () => { const l = S.last; if (!l) return false; S.led.forEach(e => { if (e.x === l.g) e.x = null }); S.ops = S.ops.filter(g => g !== l.g); for (const i in l.M) S.M[i] ||= l.M[i]; delete S.last; return true };
+  E.resetAll = () => { for (const i in S.M) (S.runs ||= {})[i] = S.M[i].run; delete S.last; S.led = []; S.ops = []; S.M = {}; S.cur = null; S.scr = 'lobby'; S.show = null; tstop() };
   E.finish = () => { if (S.cur) M().st = 'done'; tstop(); S.scr = 'scores'; S.show = {k: 'mode', m: S.cur} };
   E.hub = () => { E.pause(); spLeave(); S.scr = 'hub'; S.show = null }; E.lobby = () => { E.pause(); spLeave(); S.scr = 'lobby'; S.show = null }; E.back = () => { S.scr = S.cur ? 'mode' : 'hub'; S.show = null };
   E.scores = (k = 'all') => { E.pause(); spLeave(); S.scr = 'scores'; S.show = {k, m: S.cur} }; E.final = () => { spLeave(); tstop(); S.scr = 'final'; S.show = null };
