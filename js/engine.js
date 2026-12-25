@@ -54,6 +54,18 @@ export function engine(S, bank, o = {}) {
   E.start = id => { S.show = null; S.cur = id; S.scr = 'mode'; tstop(); if (S.M[id] && S.M[id].st !== 'done') return; if (S.M[id]) return E.restart(id); begin(id, 1) };
   const begin = (id, run) => { const c = E.cfg(id), mech = MODE[id].mech; let q = E.pool(id); if (c.mix || (c.n && c.n < q.length && !c.sel)) q = mech === 'climb' || mech === 'board' || mech === 'gifts' ? q : shuffle(q); if (c.n && mech !== 'bee' && mech !== 'climb') q = q.slice(0, c.n);
     const m = S.M[id] = {run, st: 'on', ph: 'rules', q: q.map(x => x.id), i: 0, d: {}, extra: []}; if (mech === 'climb' || mech === 'boxes') m.runs = []; if (mech === 'gifts' || mech === 'board') { m.turn = S.teams[0]?.id; m.used = [] } if (mech === 'board') m.dbl = c.dbl ? shuffle(q.map(x => x.id)).slice(0, 2) : [] };
+  // questions were switched on or off, added or deleted: update a game that is already running, without touching what was played
+  E.sync = (id, added = []) => { const m = S.M[id], mech = MODE[id].mech; if (!m || m.st === 'done') return;
+    if (mech === 'bee') { if (m.b?.word && !(bank[id] || []).some(q => q.id === m.b.word)) { m.b.word = null; m.ph = 'ready'; if (S.cur === id) tstop() } return }
+    if (mech === 'board') { const on = E.pool(id).map(q => q.id), real = (bank[id] || []).map(q => q.id); if (m.sel && !real.includes(m.sel)) { m.sel = null; m.ph = 'board'; if (S.cur === id) tstop() } m.q = [...m.q.filter(q => real.includes(q) && (on.includes(q) || m.used.includes(q) || m.sel === q)), ...added.filter(q => on.includes(q) && !m.q.includes(q))]; return }
+    if (!['ask', 'cups', 'survey', 'ladder'].includes(mech)) return; if (m.ph === 'rules') { if (E.pool(id).length) begin(id, m.run); return }
+    const c = E.cfg(id), l = bank[id] || [], at = q => l.findIndex(x => x.id === q), on = new Set(E.pool(id).map(q => q.id)), cur = m.q[m.i], has = q => at(q) >= 0 || m.extra?.some(x => x.id === q);
+    const past = m.q.slice(0, m.i).filter(has); let later = m.q.slice(m.i + 1).filter(q => has(q) && (on.has(q) || m.d[q]?.rev || at(q) < 0));
+    for (const q of added) { if (!on.has(q) || m.q.includes(q) || (c.n && past.length + 1 + later.length >= c.n)) continue; let i = c.mix ? -1 : later.findIndex(x => at(x) > at(q)); if (i < 0) i = later.length; later.splice(i, 0, q) }
+    const keep = has(cur) && (on.has(cur) || at(cur) < 0 || m.ph !== 'ready' || m.d[cur]?.rev || !later.length);
+    m.q = [...past, ...(keep ? [cur] : []), ...later]; if (keep) { m.i = past.length; return }
+    if (!m.q.length) { delete S.M[id]; if (S.cur === id) { S.cur = null; tstop(); if (S.scr === 'mode') S.scr = 'hub' } return }
+    m.i = Math.min(past.length, m.q.length - 1); if (S.cur !== id) { const was = S.cur, scr = S.scr; if (['survey', 'ladder'].includes(MODE[id].mech)) { S.cur = id; E.go(m.i); S.cur = was; S.scr = scr } else m.ph = m.d[m.q[m.i]]?.rev ? 'reveal' : 'ready' } else E.go(m.i) };
   E.restart = op(id => { const run = (S.M[id]?.run || 0) + 1; live().filter(e => e.m === id).forEach(e => e.x = G); S.cur = id; S.scr = 'mode'; S.show = null; tstop(); begin(id, run) });
   E.resetAll = () => { S.led = []; S.ops = []; S.M = {}; S.cur = null; S.scr = 'lobby'; S.show = null; tstop() };
   E.finish = () => { if (S.cur) M().st = 'done'; tstop(); S.scr = 'scores'; S.show = {k: 'mode', m: S.cur} };
@@ -114,8 +126,8 @@ export function engine(S, bank, o = {}) {
   const LV = ['easy', 'intermediate', 'hard', 'sudden'];
   E.beeStart = (ws, practice) => { const m = M(); if (ws.length < (practice ? 1 : 2)) return false; m.b = {start: [...ws], alive: [...ws], all: [...ws], out: [], miss: [], n: 0, round: practice ? 0 : 1, lv: 0, practice, words: m.b?.words || []}; m.ph = 'ready'; tstop(); return true };
   const draw = b => { const pool = E.pool('I10'); for (let k = 0; k < 4; k++) { const c = pool.filter(q => q.lv === LV[(b.lv + k) % 4] && !b.words.includes(q.id)); if (c.length) return c[rnd(c.length)].id } b.words = []; return pool.length ? pool[rnd(pool.length)].id : null };
-  E.beeWord = () => { const m = M(), b = m.b; if (m.ph !== 'ready') return; b.word = draw(b); b.words.push(b.word); b.right = null; m.ph = 'spell'; tset(E.cfg('I10').secs) };
-  E.beeSwap = () => { const m = M(), b = m.b; if (m.ph === 'spell') { b.word = draw(b); b.words.push(b.word); tset(E.cfg('I10').secs) } };
+  E.beeWord = () => { const m = M(), b = m.b; if (m.ph !== 'ready') return; const w = draw(b); if (!w) return; b.word = w; b.words.push(b.word); b.right = null; m.ph = 'spell'; tset(E.cfg('I10').secs) };
+  E.beeSwap = () => { const m = M(), b = m.b; if (m.ph === 'spell') { const w = draw(b); if (!w) return; b.word = w; b.words.push(b.word); tset(E.cfg('I10').secs) } };
   E.beeJudge = ok => { const m = M(), b = m.b, w = b.start[b.n]; if (!['spell', 'judged'].includes(m.ph)) return; b.miss = b.miss.filter(x => x !== w); if (!ok) b.miss.push(w); b.right = ok; m.ph = 'judged'; tstop() };
   E.beeNext = op(() => { const m = M(), b = m.b; if (m.ph !== 'judged') return; b.word = null; b.right = null; b.n++; b.msg = '';
     while (b.n < b.start.length && !E.who(b.start[b.n])) { b.miss.push(b.start[b.n]); b.n++ }
