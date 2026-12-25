@@ -57,3 +57,11 @@ html.tv{font-size:min(1.3vw,2.31vh)}html.tv.huge{font-size:min(1.5vw,2.67vh)}
 .ph .cups{width:100%;gap:5px;grid-template-columns:repeat(6,1fr)}.ph .cup{height:58px;border-top-width:4px}.ph .cup b{font-size:20px}.ph .cup i{font-size:10px;margin:0}.pal{display:grid;grid-template-columns:repeat(5,1fr);gap:8px}.pal button{border:0;background:none;padding:0;cursor:pointer}.pal .cup{height:72px}
 #net{position:fixed;left:0;right:0;top:0;background:var(--wine);text-align:center;font-weight:600;padding:9px;z-index:40;font-size:15px}
 .scr li b small{font:600 .7em Fig;opacity:.8;margin-left:.35em}
+
+/* picture beside its clue, so four answers still leave room for a big picture */
+.duo{flex:1 1 0;min-height:0;width:100%;max-width:72rem;display:flex;align-items:center;gap:2.2rem}.duo .pic{flex:0 1 50%;height:100%;max-height:none;justify-content:center}.duo .pic img{max-width:100%;flex:0 1 auto;max-height:calc(100% - 1.6rem)}.duo .dt{flex:1;display:flex;flex-direction:column;gap:.8rem;text-align:left;align-items:flex-start}.duo .dt .q,.duo .dt .clue{text-align:left;margin:0}.duo:has(.nopic) .dt{align-items:center}.duo:has(.nopic) .dt>*{text-align:center}
+@media (max-aspect-ratio:1/1){.duo{flex-direction:column;gap:.7rem}.duo .pic{flex:1 1 0;width:100%}.duo .dt{flex:none;align-items:center}.duo .dt .q,.duo .dt .clue{text-align:center}}
+.k-text.withpic .opts.long{grid-template-columns:1fr 1fr}.k-text.withpic .opts.long .opt{min-height:5rem;font-size:1.4rem}
+/* phones: keep all four answers on screen under a picture */
+.ph .pic:has(~ .vo) img{max-height:clamp(96px,calc(100dvh - 600px),240px);object-fit:contain}.ph .pic ~ .vo{gap:9px}.ph .pic ~ .vo button{min-height:58px;padding:9px 14px}
+.vo.wq{grid-template-columns:repeat(3,1fr);margin:10px 0}.vo.wq button{justify-content:center;text-align:center;min-height:52px;padding:8px}

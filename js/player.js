@@ -38,12 +38,12 @@ function controls() {
   if (!V.open) return say('Answers are closed', 'Watch the TV for the answer.');
   const team1 = v.by === 't' ? '<p class="sub">One answer per team. Agree before you send it.</p>' : '';
   if (draft.k !== k) draft = {k, a: v.kind === 'order' ? P.items.map(x => x[0]) : m ?? ''};
-  if (v.kind === 'mc') return `<div class="vo">${P.opts.map(([id, t], i) => t == null ? '' : `<button data-v="${esc(id)}" class="${m === id ? 'on' : ''}">${badge(i)}<span>${esc(t)}</span></button>`).join('')}</div>${m != null ? '<p class="sub">You can change your answer until time runs out.</p>' : ''}`;
+  if (v.kind === 'mc') return `${v.by === 't' && m == null ? '<p class="sub">Agree first. One tap sends your team’s answer.</p>' : ''}<div class="vo">${P.opts.map(([id, t], i) => t == null ? '' : `<button data-v="${esc(id)}" class="${m === id ? 'on' : ''}">${badge(i)}<span>${esc(t)}</span></button>`).join('')}</div>${m != null ? '<p class="sub">You can change your answer until time runs out.</p>' : ''}`;
   const send = `<button class="btn" data-send>${m != null ? 'Change answer' : 'Lock it in'}</button>`;
   if (v.kind === 'order') return `<ol class="ordr">${draft.a.map((id, i) => `<li><span>${i + 1}. ${esc(P.items.find(x => x[0] === id)?.[1])}</span><button data-mv="${i},-1" ${i ? '' : 'disabled'} aria-label="Move up">↑</button><button data-mv="${i},1" ${i < draft.a.length - 1 ? '' : 'disabled'} aria-label="Move down">↓</button></li>`).join('')}</ol>${send}`;
   if (v.kind === 'cups') return `${cupRow(draft.a, v.len)}<div class="pal">${Object.entries(CUPS).map(([c, [n, j]]) => `<button data-cup="${c}" aria-label="${n}"><span class="cup cu${c}"><b>${j}</b><i>${n}</i></span></button>`).join('')}</div><button class="btn alt" data-cup="">Remove the last cup</button>${team1}<button class="btn" data-send ${draft.a.length === v.len ? '' : 'disabled'}>Lock it in</button>`;
   const max = v.max?.[who];
-  return `${v.label ? `<h2>${esc(v.label)}</h2>` : ''}<input class="ans-in" id="ans" ${v.kind === 'num' ? `inputmode="numeric" maxlength="${max != null ? 7 : 4}" placeholder="${max != null ? '0 to ' + num(max) : 'Year, like 1999'}"` : 'maxlength="160" placeholder="Type your answer" autocapitalize="off" autocomplete="off" spellcheck="false"'} aria-label="Your answer" value="${esc(draft.a)}">${team1}${send}`;
+  return `${v.label ? `<h2>${esc(v.label)}</h2>` : ''}<input class="ans-in" id="ans" ${v.kind === 'num' ? `inputmode="numeric" maxlength="${max != null ? 7 : 4}" placeholder="${max != null ? '0 to ' + num(max) : 'Year, like 1999'}"` : 'maxlength="160" placeholder="Type your answer" autocapitalize="off" autocomplete="off" spellcheck="false"'} aria-label="Your answer" value="${esc(draft.a)}">${max > 0 ? `<div class="vo wq">${[...new Set([0, Math.floor(max / 2), max])].map(n => `<button data-w="${n}">${n === max ? 'All ' : ''}${num(n)}</button>`).join('')}</div>` : ''}${team1}${send}`;
 }
 const cupRow = (s, n = s.length) => `<div class="cups">${Array.from({length: n}, (_, i) => s[i] ? `<span class="cup cu${s[i]}"><b>${CUPS[s[i]][1]}</b><i>${CUPS[s[i]][0]}</i></span>` : `<span class="cup" style="--cc:#17402f"><b>${i + 1}</b></span>`).join('')}</div>`;
 const teams = () => !P.pick || !P.teams.length ? '' : `<details ${V.me.team ? '' : 'open'} data-t><summary>${V.me.team ? 'Change team' : 'Pick your team'}</summary><div class="vo teamp" style="margin-top:12px">${P.teams.map(t => `<button data-team="${t.id}" class="${V.me.team === t.id ? 'on' : ''}"><i style="--tc:${esc(t.color)}"></i>${esc(t.name)}</button>`).join('')}</div></details>`;
@@ -58,7 +58,7 @@ function body() {
   const m = P.mode && MODE[P.mode], s = P.scr, h = m ? `<p class="kick">${m.ic} ${esc(m.t)}</p>` : '';
   if (s === 'lobby') return `<h1>You’re in!</h1><p class="sub">Watch the TV. The games start soon.</p>${teams()}`;
   if (s === 'hub') return `<h1>Next game coming up</h1><p class="sub">The host is choosing.</p>${teams()}`;
-  if (s === 'rules') return `${h}<h1>${esc(m.t)}</h1><ul class="sub">${m.how.map(x => `<li style="margin-bottom:10px">${esc(x)}</li>`).join('')}</ul>${m.by === 't' ? teams() : ''}`;
+  if (s === 'rules') return `${h}<h1>${esc(m.t)}</h1><ul class="sub">${(P.tap ? m.howC : m.how).map(x => `<li style="margin-bottom:10px">${esc(x)}</li>`).join('')}</ul>${m.by === 't' ? teams() : ''}`;
   if (s === 'scores' || s === 'final') { const f = P.tables?.flatMap(t => t.rows) || [], mineR = f.find(r => r.name === V.me.name), t = f.find(r => r.name === team(V.me.team)?.name); return `<h1>${s === 'final' ? 'That’s the show!' : esc(P.title)}</h1>${mineR ? say(`${num(mineR.p)} points`, mineR.none ? 'No points yet' : `You’re ${mineR.tie ? 'tied for ' : ''}number ${mineR.rank}`) : ''}${t ? say(`${esc(t.name)}: ${num(t.p)}`, t.none ? 'No points yet' : `${t.tie ? 'Tied for number' : 'Number'} ${t.rank}`) : ''}<p class="sub">${s === 'final' ? 'Merry Christmas!' : 'The full board is on the TV.'}</p>` }
   if (P.online === false) return h + say('Play out loud', 'Phones are off right now. Watch the TV and tell the host your answer.');
   const q = P.t && s !== 'survey' ? `${P.sub ? `<p class="kick">${esc(P.sub)}</p>` : ''}${MODE[P.mode]?.emoji ? `<p class="emo2">${esc(P.t)}</p>` : `<h2>${esc(P.t)}</h2>`}${P.clue ? `<p class="clue">${esc(P.clue)}</p>` : ''}` : '';
@@ -89,7 +89,7 @@ app.addEventListener('input', e => { if (e.target.id === 'ans') draft.a = e.targ
 app.addEventListener('keydown', e => { if (e.target.id === 'ans' && e.key === 'Enter') send() });
 app.addEventListener('click', async e => {
   const b = e.target.closest('button'); if (!b || !P) return; const d = b.dataset;
-  if (d.v != null) vote(d.v); else if ('send' in d) send();
+  if (d.v != null) vote(d.v); else if (d.w != null) { draft.a = d.w; redraw() } else if ('send' in d) send();
   else if (d.mv) { const [i, n] = d.mv.split(',').map(Number), a = draft.a; [a[i], a[i + n]] = [a[i + n], a[i]]; draft.a = [...a]; draft.touched = true; redraw() }
   else if (d.cup != null) { draft.a = d.cup ? (draft.a.length < P.vote.len ? draft.a + d.cup : draft.a) : draft.a.slice(0, -1); redraw() }
   else if (d.team) { try { await api('xms_team', {p_code: me.code, p_token: me.token, p_team: d.team}); V.me.team = d.team; redraw() } catch (x) { toast(x.message) } }
