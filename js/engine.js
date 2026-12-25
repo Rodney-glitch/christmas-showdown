@@ -62,6 +62,11 @@ export function engine(S, bank, o = {}) {
   const begin = (id, run) => { const c = E.cfg(id), mech = MODE[id].mech; let q = E.pool(id); if (c.mix || (c.n && c.n < q.length && !c.sel)) q = mech === 'climb' || mech === 'board' || mech === 'gifts' ? q : shuffle(q); if (c.n && mech !== 'bee' && mech !== 'climb') q = q.slice(0, c.n);
     const m = S.M[id] = {run, st: 'on', ph: 'rules', q: q.map(x => x.id), i: 0, d: {}, extra: []}; if (mech === 'climb' || mech === 'boxes') m.runs = []; if (mech === 'gifts' || mech === 'board') { m.turn = S.teams[0]?.id; m.used = [] } if (mech === 'board') m.dbl = c.dbl ? shuffle(q.map(x => x.id)).slice(0, 2) : [] };
   // questions were switched on or off, added or deleted: update a game that is already running, without touching what was played
+  // questions written or reworded since this event was made. Each batch is taken once; anything the host deleted or edited is left alone
+  E.takeNew = r => { const out = {added: {}, changed: {}}, from = S.nq || 0, same = (x, y) => JSON.stringify(x) === JSON.stringify(y); if (!(r?.n > from)) return null;
+    for (const {m, q} of r.l) { if (!MODE[m] || !(q.nw > from)) continue; const l = bank[m] ||= [], mine = l.find(x => x.id === q.id), {was, ...now} = q; if (!was) { if (!mine) { l.push(now); (out.added[m] ||= []).push(q.id) } continue }
+      if (mine && Object.keys(was).every(f => (f === 'w' && !mine.w) || same(mine[f], was[f]))) { Object.assign(mine, now); (out.changed[m] ||= []).push(q.id) } }
+    S.nq = r.n; for (const m in out.added) E.sync(m, out.added[m]); return out };
   E.sync = (id, added = []) => { const m = S.M[id], mech = MODE[id].mech; if (!m || m.st === 'done') return;
     if (mech === 'bee') { if (m.b?.word && !(bank[id] || []).some(q => q.id === m.b.word)) { m.b.word = null; m.ph = 'ready'; if (S.cur === id) tstop() } return }
     if (mech === 'board') { const on = E.pool(id).map(q => q.id), real = (bank[id] || []).map(q => q.id); if (m.sel && !real.includes(m.sel)) { m.sel = null; m.ph = 'board'; if (S.cur === id) tstop() } m.q = [...m.q.filter(q => real.includes(q) && (on.includes(q) || m.used.includes(q) || m.sel === q)), ...added.filter(q => on.includes(q) && !m.q.includes(q))]; return }
