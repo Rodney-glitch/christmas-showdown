@@ -1,5 +1,5 @@
-import {$, api, esc, num, load, save, toast, hydrate, NetError, confetti} from './common.js';
-import {MODE, CUPS} from './modes.js';
+import {$, api, esc, num, load, save, toast, hydrate, wrapped, peel, NetError, confetti} from './common.js';
+import {MODE, CUPS, rulesOf} from './modes.js';
 import {clock} from './view.js';
 const app = $('app'), LET = 'ABCDEF', tabKey = 'xms-me'; let me = load(tabKey, null), P = null, V = null, ver = -1, sig = '', at = 0, draft = {}, busy = false, fails = 0, done = '', run = 0;
 const badge = i => `<span class="bdg b${i % 6}">${LET[i]}</span>`, team = id => P?.teams?.find(t => t.id === id);
@@ -38,7 +38,7 @@ function controls() {
   if (!V.open) return say('Answers are closed', 'Watch the TV for the answer.');
   const team1 = v.by === 't' ? '<p class="sub">One answer per team. Agree before you send it.</p>' : '';
   if (draft.k !== k) draft = {k, a: v.kind === 'order' ? P.items.map(x => x[0]) : m ?? ''};
-  if (v.kind === 'mc') return `${v.by === 't' && m == null ? '<p class="sub">Agree first, then one of you taps.</p>' : ''}<div class="vo ${P.clue ? 'two' : ''}">${P.opts.map(([id, t], i) => t == null ? '' : `<button data-v="${esc(id)}" class="${m === id ? 'on' : ''}">${badge(i)}<span>${esc(t)}</span></button>`).join('')}</div>${m != null ? '<p class="sub">You can change your answer until time runs out.</p>' : ''}`;
+  if (v.kind === 'mc') return `${v.by === 't' && m == null ? '<p class="sub">Agree first, then one of you taps.</p>' : ''}<div class="vo ${P.clue || P.peel ? 'two' : ''}">${P.opts.map(([id, t], i) => t == null ? '' : `<button data-v="${esc(id)}" class="${m === id ? 'on' : ''}">${badge(i)}<span>${esc(t)}</span></button>`).join('')}</div>${m != null ? '<p class="sub">You can change your answer until time runs out.</p>' : ''}`;
   const send = `<button class="btn" data-send>${m != null ? 'Change answer' : 'Lock it in'}</button>`;
   if (v.kind === 'order') return `<ol class="ordr">${draft.a.map((id, i) => `<li><span>${i + 1}. ${esc(P.items.find(x => x[0] === id)?.[1])}</span><button data-mv="${i},-1" ${i ? '' : 'disabled'} aria-label="Move up">↑</button><button data-mv="${i},1" ${i < draft.a.length - 1 ? '' : 'disabled'} aria-label="Move down">↓</button></li>`).join('')}</ol>${send}`;
   if (v.kind === 'cups') return `${cupRow(draft.a, v.len)}<div class="pal">${Object.entries(CUPS).map(([c, [n, j]]) => `<button data-cup="${c}" aria-label="${n}"><span class="cup cu${c}"><b>${j}</b><i>${n}</i></span></button>`).join('')}</div><button class="btn alt" data-cup="">Remove the last cup</button>${team1}<button class="btn" data-send ${draft.a.length === v.len ? '' : 'disabled'}>Lock it in</button>`;
@@ -58,11 +58,11 @@ function body() {
   const m = P.mode && MODE[P.mode], s = P.scr, h = m ? `<p class="kick">${m.ic} ${esc(m.t)}</p>` : '';
   if (s === 'lobby') return `<h1>You’re in!</h1><p class="sub">Watch the TV. The games start soon.</p>${teams()}`;
   if (s === 'hub') return `<h1>Next game coming up</h1><p class="sub">The host is choosing.</p>${teams()}`;
-  if (s === 'rules') return `${h}<h1>${esc(m.t)}</h1><ul class="sub">${(P.tap ? m.howC : m.how).map(x => `<li style="margin-bottom:10px">${esc(x)}</li>`).join('')}</ul>${m.by === 't' ? teams() : ''}`;
+  if (s === 'rules') return `${h}<h1>${esc(m.t)}</h1><ul class="sub">${rulesOf(m, P.tap, P.wrap).map(x => `<li style="margin-bottom:10px">${esc(x)}</li>`).join('')}</ul>${m.by === 't' ? teams() : ''}`;
   if (s === 'scores' || s === 'final') { const f = P.tables?.flatMap(t => t.rows) || [], mineR = f.find(r => r.name === V.me.name), t = f.find(r => r.name === team(V.me.team)?.name); return `<h1>${s === 'final' ? 'That’s the show!' : esc(P.title)}</h1>${mineR ? say(`${num(mineR.p)} points`, mineR.none ? 'No points yet' : `You’re ${mineR.tie ? 'tied for ' : ''}number ${mineR.rank}`) : ''}${t ? say(`${esc(t.name)}: ${num(t.p)}`, t.none ? 'No points yet' : `${t.tie ? 'Tied for number' : 'Number'} ${t.rank}`) : ''}<p class="sub">${s === 'final' ? 'Merry Christmas!' : 'The full board is on the TV.'}</p>` }
   if (P.online === false) return h + say('Play out loud', 'Phones are off right now. Watch the TV and tell the host your answer.');
   const q = P.t && s !== 'survey' ? `${P.sub ? `<p class="kick">${esc(P.sub)}</p>` : ''}${MODE[P.mode]?.emoji ? `<p class="emo2">${esc(P.t)}</p>` : `<h2>${esc(P.t)}</h2>`}${P.clue ? `<p class="clue">${esc(P.clue)}</p>` : ''}` : '';
-  if (P.vote) return h + (P.img ? `<figure class="pic"><img data-ref="${esc(P.img)}" alt="Picture clue"></figure>` : '') + (P.f?.t ? `<h2>${esc(P.f.t)}</h2>` : '') + q + `<div class="clock" id="clock"></div>` + controls() + (P.vote.by === 't' && !V.me.team ? teams() : '');
+  if (P.vote) return h + (P.img ? `<figure class="pic">${P.peel ? wrapped(P.img) : `<img data-ref="${esc(P.img)}" alt="Picture clue">`}</figure>` : '') + (P.f?.t ? `<h2>${esc(P.f.t)}</h2>` : '') + q + `<div class="clock" id="clock"></div>` + controls() + (P.vote.by === 't' && !V.me.team ? teams() : '');
   if (s === 'ask' && P.ph === 'reveal') return h + q + result() + (P.res.x ? `<p class="note">${esc(P.res.x)}</p>` : '');
   if (s === 'ask' || (s === 'cups' && P.ph === 'ready')) return `${h}<h1>Get ready…</h1><p class="sub">${s === 'cups' ? 'Eyes on the TV! The cups only show for a few seconds.' : 'The next question is coming.'}</p>${m.by === 't' && !V.me.team ? teams() : ''}`;
   if (s === 'cups') { if (P.ph === 'look') return `${h}<h1>Look at the TV!</h1><p class="sub">Memorize the cups, left to right.</p>`; const r = P.res?.find(x => x.t === V.me.team); return h + (r ? say(`${r.n} of ${P.len} cups`, `+${num(r.p)} points`, r.p ? 'yes' : '') : say('Look at the TV!')) }
@@ -75,7 +75,7 @@ function body() {
 function draw() {
   if (!P || !V.me) return; const k = P.vote?.key || '', s = JSON.stringify([V.ver, V.open, V.mine, V.me, k === draft.k ? draft.a : 0].map((x, i) => i === 4 && ['text', 'num'].includes(P.vote?.kind) ? 0 : x)); if (s === sig) return; sig = s;
   const foc = document.activeElement?.id === 'ans', open = app.querySelector('details[data-t]')?.open, cur = foc ? $('ans').selectionStart : 0;
-  app.innerHTML = `<div class="bar">${V.me.team && team(V.me.team) ? `<span class="tchip" style="--tc:${esc(team(V.me.team).color)}">${esc(team(V.me.team).name)}</span>` : ''}<b>${esc(V.me.name)}</b><button data-leave>Leave</button></div>${body()}`; hydrate(app);
+  app.innerHTML = `<div class="bar">${V.me.team && team(V.me.team) ? `<span class="tchip" style="--tc:${esc(team(V.me.team).color)}">${esc(team(V.me.team).name)}</span>` : ''}<b>${esc(V.me.name)}</b><button data-leave>Leave</button></div>${body()}`; hydrate(app); peel(app, P, V.open ? left() : null);
   const d = app.querySelector('details[data-t]'); if (d && open) d.open = true; if (foc && $('ans')) { $('ans').focus(); try { $('ans').setSelectionRange(cur, cur) } catch {} }
   const p = P.res?.pts?.[mine2()], c = P.mode + P.n + P.party; if (P.party && p > 0 && done !== c) { done = c; confetti(50) }
 }
@@ -96,6 +96,6 @@ app.addEventListener('click', async e => {
   else if ('leave' in d) { if (d.sure) { run++; try { await api('xms_leave', {p_code: me.code, p_token: me.token}) } catch {} me = {name: me.name}; save(tabKey, me); join() } else { d.sure = 1; b.textContent = 'Tap again to leave'; setTimeout(() => { if (b.isConnected) { delete d.sure; b.textContent = 'Leave' } }, 3500) } }
 });
 // send what someone has typed if time is about to run out
-let autok = ''; setInterval(() => { if (!P?.vote || !V?.me) return; const l = left(); clock($('clock'), V.open ? l : null, Math.max(P.timer?.secs || 0, 1), false); if (V.open && l != null && l < 500 && V.mine == null && autok !== P.vote.key && draft.k === P.vote.key && (['text', 'num', 'cups'].includes(P.vote.kind) || draft.touched)) { autok = P.vote.key; if (app.querySelector('[data-send]')) send(true) } }, 150);
+let autok = ''; setInterval(() => { if (!P?.vote || !V?.me) return; const l = left(); if (P.peel) peel(app, P, V.open ? l : null); clock($('clock'), V.open ? l : null, Math.max(P.timer?.secs || 0, 1), false); if (V.open && l != null && l < 500 && V.mine == null && autok !== P.vote.key && draft.k === P.vote.key && (['text', 'num', 'cups'].includes(P.vote.kind) || draft.touched)) { autok = P.vote.key; if (app.querySelector('[data-send]')) send(true) } }, 150);
 if ('serviceWorker' in navigator && location.hostname !== 'localhost') navigator.serviceWorker.register('sw.js').catch(() => {});
 const qc = new URLSearchParams(location.search).get('c'); if (me?.token && (!qc || qc === me.code)) start(); else join();

@@ -1,11 +1,11 @@
-import {$, api, kv, hydrate, snow, confetti, NetError} from './common.js';
+import {$, api, kv, hydrate, peel, snow, confetti, NetError} from './common.js';
 import {tv, clock} from './view.js';
 const H = new URLSearchParams(location.hash.slice(1)), code = H.get('c'), tok = H.get('t'), prev = H.has('p'); if (prev) document.documentElement.classList.add('still');
 let P = null, seen = '', got = 0, base = 0, ver = -1, localAt = 0, answered = 0, body = '';
 // a: how old this view already was when it arrived (ms)
 function show(p, a = 0) {
   P = p; base = performance.now() - a; const html = tv(p); document.documentElement.classList.toggle('huge', !!p.huge); document.documentElement.classList.toggle('calm', !!p.calm);
-  if (html !== body) { body = html; const s = $('stage'); s.innerHTML = html; hydrate(s); s.classList.remove('hush'); fit(s); const q = $('qr'); if (q && window.QRCode) new QRCode(q, {text: q.dataset.t, width: 380, height: 380, colorDark: '#1c1a14', colorLight: '#f8f0dd'}); if (['lobby', 'final', 'wait'].includes(p.scr)) snow(s) }
+  if (html !== body) { body = html; const s = $('stage'); s.innerHTML = html; hydrate(s); peel(s, p, left()); s.classList.remove('hush'); fit(s); const q = $('qr'); if (q && window.QRCode) new QRCode(q, {text: q.dataset.t, width: 380, height: 380, colorDark: '#1c1a14', colorLight: '#f8f0dd'}); if (['lobby', 'final', 'wait'].includes(p.scr)) snow(s) }
   const k = p.scr + (p.party || ''); if (k !== seen) { if (p.party && !prev && seen) confetti(); seen = k }
   count(p.got || 0);
 }
@@ -14,7 +14,7 @@ function fit(s) { const x = s.querySelector('section'); if (!x) return; x.style.
 addEventListener('resize', () => fit($('stage'))); document.fonts?.ready.then(() => fit($('stage')));
 function count(n) { answered = n; const c = $('cnt'); if (c) c.textContent = P.exp ? `${Math.min(n, P.exp)} of ${P.exp} answered` : `${n} answered` }
 function left() { const t = P?.timer; if (!t) return null; return t.run ? Math.max(0, t.left - (performance.now() - base)) : t.left }
-(function tick() { requestAnimationFrame(tick); if (!P) return; const l = left(); clock($('clock'), l, P.timer?.secs, P.timer && !P.timer.run && l > 0); if (P.scr === 'cups' && P.ph === 'look' && l === 0) $('stage').classList.add('hush') })();
+(function tick() { requestAnimationFrame(tick); if (!P) return; const l = left(); clock($('clock'), l, P.timer?.secs, P.timer && !P.timer.run && l > 0); if (P.peel) peel($('stage'), P, l); if (P.scr === 'cups' && P.ph === 'look' && l === 0) $('stage').classList.add('hush') })();
 show({scr: 'wait'});
 if (code) {
   const ch = new BroadcastChannel('xms:' + code);

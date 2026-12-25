@@ -29,7 +29,7 @@ export function engine(S, bank, o = {}) {
   E.left = () => { const t = S.timer; return !t ? null : t.run ? Math.max(0, t.left - (now() - t.at)) : t.left };
   const tset = s => { S.timer = s > 0 ? {secs: s, left: s * 1000, at: now(), run: true} : null };
   E.tset = tset; E.pause = () => { const t = S.timer; if (t?.run) { t.left = E.left(); t.run = false } }; E.resume = () => { const t = S.timer; if (t && !t.run && t.left > 0) { t.at = now(); t.run = true } };
-  E.extend = n => { const t = S.timer; if (!t) return; const l = E.left(); t.left = Math.max(0, l + n * 1000); t.at = now(); t.secs = Math.max(t.secs, Math.ceil(t.left / 1000)); if (l === 0) t.run = true };
+  E.extend = n => { const t = S.timer; if (!t) return; E.peelN?.(true); const l = E.left(); t.left = Math.max(0, l + n * 1000); t.at = now(); t.secs = Math.max(t.secs, Math.ceil(t.left / 1000)); if (l === 0) t.run = true };
   const tstop = () => { S.timer = null };
   /* scores ------------------------------------------------------------------ */
   const live = () => S.led.filter(e => !e.x);
@@ -46,7 +46,8 @@ export function engine(S, bank, o = {}) {
     return rank([...ws].map(w => row(w, total(w, m)))) };
   E.places = k => { const pts = {}; for (const m of MODES) { if (m.cat === 'social' || !S.M[m.id]) continue; E.table(k, m.id).filter(r => r.p > 0).forEach(r => { pts[r.w] = (pts[r.w] || 0) + ([10, 5, 3, 1][r.rank - 1] || 0) }) } return rank((k === 't' ? S.teams.map(t => 't:' + t.id) : S.players.filter(p => !p.left).map(p => 'p:' + p.id)).map(w => row(w, pts[w] || 0))) };
   /* running a mode ---------------------------------------------------------- */
-  E.cfg = id => ({secs: MODE[id].secs, pts: MODE[id].pts, n: 0, mix: false, sel: null, shuf: true, clue: true, choice: true, full: false, neg: false, dbl: true, swap: true, first: false, partial: true, ...(S.cfg[id] || {})});
+  E.cfg = id => ({peel: id === 'I04', secs: MODE[id].secs, pts: MODE[id].pts, n: 0, mix: false, sel: null, shuf: true, clue: true, choice: true, full: false, neg: false, dbl: true, swap: true, first: false, partial: true, ...(S.cfg[id] || {})});
+  E.wraps = id => MODE[id].mech === 'ask' && E.cfg(id).peel && (bank[id] || []).some(q => q.img?.f);
   E.pool = id => { const c = E.cfg(id), all = (bank[id] || []).filter(q => !q.final && !q.off); return c.sel ? all.filter(q => c.sel.includes(q.id)) : all };
   const M = () => S.M[S.cur], K = (q, tag) => `${S.cur}.${M().run}.${q}${tag ? '.' + tag : ''}`, Q = id => (bank[S.cur] || []).find(q => q.id === id) || M().extra?.find(q => q.id === id);
   E.m = M; E.K = K; E.q = () => { const m = S.cur && M(); return m ? Q(m.q?.[m.i]) : null }; E.Q = Q;
@@ -84,6 +85,10 @@ export function engine(S, bank, o = {}) {
     if (num) { const top = new Date(now()).getFullYear(), later = rnd(4); let up = q.c, dn = q.c; for (let i = 0; i < 40 && out.length < 3; i++) { const g = 1 + rnd(3); if (out.length < later && up + g <= top) add([up += g]); else add([dn -= g]) } }
     else if (MODE[id].mech !== 'board') add(shuffle(bank[id].filter(x => x.id !== q.id).map(x => x.a)));
     if (out.length < (MODE[id].mech === 'board' ? 1 : 3)) return null; const all = num ? [right, ...out].sort((a, b) => a - b) : shuffle([right, ...out]); return {ch: all.map((t, i) => [LT[i], t]), cc: LT[all.indexOf(right)]} };
+  // gift-wrapped pictures: the pieces come off in a set order, in step with the timer, and never go back on
+  const PN = 24;
+  E.peelN = keep => { const m = S.cur && S.scr === 'mode' && M(), d = m && MODE[S.cur].mech === 'ask' && E.q() && m.d[E.q().id]; if (!d?.peel) return PN; const t = m.ph === 'open' && S.timer, n = Math.max(d.pa || 0, t ? Math.floor(PN * Math.min(1, Math.max(0, t.secs - E.left() / 1000) / (t.secs * .85))) : 0); if (keep) d.pa = n; return Math.min(PN, n + (d.px || 0)) };
+  E.peel = n => { const d = D(); if (d.peel) d.px = Math.min(PN, (d.px || 0) + n) };
   E.kd = q => q && M()?.d[q.id]?.ch ? 'mc' : kind();
   E.cc = q => M()?.d[q.id]?.ch ? M().d[q.id].cc : q.c;
   E.opts = q => M()?.d[q.id]?.ch || MODE[S.cur].fixed || q.o || [];
@@ -92,8 +97,9 @@ export function engine(S, bank, o = {}) {
     if (['text', 'num'].includes(kind()) && !d.ch && !d.rev && !Object.keys(d.ans).length && !d.mark) { const x = deal(q); if (x) { Object.assign(d, x); d.o = x.ch.map(y => y[0]) } }
     if (kind() === 'mc' && !d.o) { const ids = E.opts(q).map(x => x[0]); d.o = MODE[S.cur].mix && c.shuf ? shuffle(ids) : ids }
     if (kind() === 'order' && !d.o) { do d.o = shuffle(q.items.map(x => x[0])); while (d.o.join() === q.ord.join()) }
+    if (c.peel && q.img?.f && !d.peel && !d.rev && !Object.keys(d.ans).length) { const mid = i => [1, 2].includes(i / 6 | 0) && i % 6 > 0 && i % 6 < 5, k = shuffle([...Array(PN).keys()]).map((i, j) => [i, j + (mid(i) ? 11 : 0)]); d.peel = k.sort((a, b) => a[1] - b[1]).map(x => x[0]) } // edges tend to go first, the middle last
     m.ph = 'open'; tset(c.secs) };
-  E.close = () => { const m = M(); if (['open', 'look', 'play'].includes(m.ph)) { m.ph = 'closed'; tstop() } };
+  E.close = () => { const m = M(); if (['open', 'look', 'play'].includes(m.ph)) { E.peelN(true); m.ph = 'closed'; tstop() } };
   E.setAns = (w, a, ms = null) => { const d = D(); if (a == null || a === '') delete d.ans[w]; else d.ans[w] = {a, ms, src: 'host'} };
   E.setHand = (k, n) => { D().hand[k] = Math.max(0, n | 0) };
   E.counts = (q, d) => Object.fromEntries(E.opts(q).map(([k]) => [k, (d.hand[k] || 0) + Object.values(d.ans).filter(x => x.a === k).length]));
@@ -229,11 +235,11 @@ export function engine(S, bank, o = {}) {
     else if (S.scr === 'scores') { const k = S.show?.k, m = S.show?.m, tb = f => [['p', 'Individual'], ['t', 'Teams']].map(([w, t]) => ({t, rows: f(w).filter(r => r.p !== 0 || w === 't').slice(0, 10)}));
       if (k === 'mode' && m) { P.mode = m; P.title = MODE[m].t; P.tables = tb(w => E.table(w, m)).filter((t, i) => MODE[m].by === 'x' ? t.rows.length : i === (MODE[m].by === 't' ? 1 : 0)); if (MODE[m].cat === 'social' && !MODE[m].plural) { P.title = 'Thanks for voting!'; P.tables = tb(w => E.table(w)) } } else if (k === 'place') { P.title = 'Event points'; P.tables = tb(w => E.places(w)) } else { P.title = 'Leaderboard'; P.tables = tb(w => E.table(w)) } P.party = 's' + S.led.length }
     else if (S.scr === 'final') { const top = (k, t) => { const r = E.table(k).filter(x => x.p > 0 && x.rank === 1); return r.length ? [{t: r.length > 1 ? t + 's' : t, n: r.map(x => x.name), p: r[0].p}] : [] }; P.champs = [...top('p', 'Individual champion'), ...top('t', 'Team champion'), ...(S.awards || []).map(a => ({t: a.t, n: [a.n]}))]; P.party = 'f' }
-    else if (S.scr === 'mode' && S.cur) { P.mode = S.cur; const m = M(), md = MODE[S.cur]; if (m.ph === 'rules' || (md.mech === 'bee' && m.ph === 'pick')) { P.scr = 'rules'; if (md.howC && E.cfg(S.cur).choice) P.tap = true } else Object.assign(P, V[md.mech](m, md)); const v = E.vote(); if (v) P.vote = {key: v.key, kind: v.kind, by: v.by, open: v.open, edit: v.edit, ...(v.len ? {len: v.len} : {}), ...(v.max ? {max: v.max} : {}), ...(v.only ? {only: v.only} : {}), ...(v.spokes ? {spokes: v.spokes} : {}), ...(md.mech === 'board' ? {label: m.ph === 'wager' ? 'Your team’s wager' : 'Your team’s answer'} : {})} }
+    else if (S.scr === 'mode' && S.cur) { P.mode = S.cur; const m = M(), md = MODE[S.cur]; if (m.ph === 'rules' || (md.mech === 'bee' && m.ph === 'pick')) { P.scr = 'rules'; if (md.howC && E.cfg(S.cur).choice) P.tap = true; if (E.wraps(S.cur)) P.wrap = true } else Object.assign(P, V[md.mech](m, md)); const v = E.vote(); if (v) P.vote = {key: v.key, kind: v.kind, by: v.by, open: v.open, edit: v.edit, ...(v.len ? {len: v.len} : {}), ...(v.max ? {max: v.max} : {}), ...(v.only ? {only: v.only} : {}), ...(v.spokes ? {spokes: v.spokes} : {}), ...(md.mech === 'board' ? {label: m.ph === 'wager' ? 'Your team’s wager' : 'Your team’s answer'} : {})} }
     return P };
   const V = {
     ask: (m, md) => { const q = E.q(), d = D(), c = E.cfg(S.cur), P = {scr: 'ask', ph: m.ph, n: m.i + 1, total: m.q.length, kind: E.kd(q), label: S.cur === 'S01' ? 'Case' : 'Question', ...(q.sub ? {sub: q.sub} : {})}; if (m.ph === 'ready') return P;
-      const pic = q.img?.f; Object.assign(P, {t: q.t, got: Object.keys(d.ans).length, exp: E.elig(S.cur).filter(w => md.by === 't' || E.who(w).pid).length, ...(md.emoji ? {emoji: true} : {}), ...(pic ? {img: pic} : {}), ...(q.fb && (!pic || d.clue || (md.cat === 'team' && c.clue)) ? {clue: q.fb} : {}), ...(q.pts && q.pts !== md.pts ? {pts: q.pts} : {})});
+      const pic = q.img?.f; Object.assign(P, {t: q.t, got: Object.keys(d.ans).length, exp: E.elig(S.cur).filter(w => md.by === 't' || E.who(w).pid).length, ...(md.emoji ? {emoji: true} : {}), ...(pic ? {img: pic} : {}), ...(pic && d.peel && m.ph !== 'reveal' ? {peel: {o: d.peel, n: E.peelN(), more: d.px || 0}} : {}), ...(q.fb && (!pic || d.clue || (md.cat === 'team' && c.clue)) ? {clue: q.fb} : {}), ...(q.pts && q.pts !== md.pts ? {pts: q.pts} : {})});
       if (E.kd(q) === 'mc') { const L = Object.fromEntries(E.opts(q)); P.opts = (d.o || Object.keys(L)).map(k => [k, L[k]]) } if (md.kind === 'order') { const L = Object.fromEntries(q.items); P.items = d.o.map(k => [k, L[k]]) }
       if (m.ph === 'reveal') { const by = winp(q.id, ['', 'b', 'sing']), scored = md.cat !== 'social' || md.plural; if (pic && q.img.cr) P.credit = q.img.cr;
         const r = P.res = {counts: E.kd(q) === 'mc' ? E.counts(q, d) : {}, ok: E.kd(q) === 'mc' && E.cc(q) ? [E.cc(q)] : [], ...(scored ? {win: winl(by), pts: pts(by)} : {}), ...(q.x ? {x: q.x} : {})};

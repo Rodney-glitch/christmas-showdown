@@ -1,11 +1,11 @@
 // Renders the public view (what the TV shows). It only ever receives what the host has published.
-import {esc, num, pl} from './common.js';
-import {MODE, CATS, CUPS} from './modes.js';
+import {esc, num, pl, wrapped} from './common.js';
+import {MODE, CATS, CUPS, rulesOf} from './modes.js';
 export const LET = 'ABCDEF';
 const badge = i => `<span class="bdg b${i % 6}">${LET[i]}</span>`;
 const team = (P, id) => P.teams.find(t => t.id === id) || {name: '', color: '#888'};
 export const chipT = (P, id, x = '') => { const t = team(P, id); return `<span class="tchip" style="--tc:${esc(t.color)}">${esc(t.name)}${x}</span>` };
-const pic = (ref, credit) => ref ? `<figure class="pic"><img data-ref="${esc(ref)}" alt="Picture clue">${credit ? `<figcaption>${esc(credit)}</figcaption>` : ''}</figure>` : '';
+const pic = (ref, credit, wrap) => ref ? `<figure class="pic">${wrap ? wrapped(ref) : `<img data-ref="${esc(ref)}" alt="Picture clue">`}${credit ? `<figcaption>${esc(credit)}</figcaption>` : ''}</figure>` : '';
 const cup = (c, i) => { const [n, k] = CUPS[c]; return `<span class="cup cu${c}" role="img" aria-label="${i + 1}: ${n}"><b>${k}</b><i>${n}</i></span>` };
 export const cups = (s, cls = '') => `<div class="cups ${cls}" style="--n:${s.length}">${[...s].map(cup).join('')}</div>`;
 
@@ -33,11 +33,11 @@ const V = {
   lobby: P => `<section class="lob"><div><h1 class="big">${esc(P.event)}</h1>${P.online ? `<p class="sub">Scan the code, or go to<br><b>${esc(P.join.replace(/^https?:\/\//, '').replace(/\?.*/, ''))}</b></p><div class="code">${esc(P.code.slice(0, 3))} ${esc(P.code.slice(3))}</div>` : `<p class="sub">Find a seat. We’re about to start!</p>`}</div>${P.online ? `<div class="qr" id="qr" data-t="${esc(P.join)}" role="img" aria-label="QR code to join"></div>` : ''}
     <div class="crowd">${P.players.length ? P.players.map(p => `<span class="wchip" ${p.team ? `style="--tc:${esc(team(P, p.team).color)}"` : ''}>${esc(p.name)}</span>`).join('') : P.online ? '<span class="sub">Players appear here as they join</span>' : ''}</div></section>`,
   hub: P => `<section class="hub"><h2>${P.list.some(x => x.st === 'done') ? 'What’s next?' : 'Tonight’s games'}</h2><div class="hubg">${P.list.map(x => { const m = MODE[x.id]; return `<div class="hc ${x.st}"><span>${m.ic}</span><b>${esc(m.t)}</b><i>${x.st === 'done' ? 'Played ✓' : x.st === 'on' ? 'In progress' : CATS[m.cat]}</i></div>` }).join('')}</div></section>`,
-  rules: P => { const m = MODE[P.mode]; return `<section class="rul"><div class="ic">${m.ic}</div><h1 class="big">${esc(m.t)}</h1>${m.sub ? `<p class="sub">${esc(m.sub)}</p>` : ''}<ul>${(P.tap ? m.howC : m.how).map(h => `<li>${esc(h)}</li>`).join('')}</ul></section>` },
+  rules: P => { const m = MODE[P.mode]; return `<section class="rul"><div class="ic">${m.ic}</div><h1 class="big">${esc(m.t)}</h1>${m.sub ? `<p class="sub">${esc(m.sub)}</p>` : ''}<ul>${rulesOf(m, P.tap, P.wrap).map(h => `<li>${esc(h)}</li>`).join('')}</ul></section>` },
   ask: P => {
     if (P.ph === 'ready') return `<section class="mid"><div class="ic">${MODE[P.mode].ic}</div><h1 class="big">${esc(P.label || 'Question')} ${P.n}</h1><p class="sub">${P.sub ? esc(P.sub) + '. ' : ''}Get ready…</p></section>`;
     const r = P.res, duo = P.img && P.opts && P.clue;
-    return `<section class="ask ${P.img ? 'withpic' : ''} k-${MODE[P.mode].kind}">${P.sub ? `<p class="kick">${esc(P.sub)}</p>` : ''}${duo ? '<div class="duo">' : ''}${P.img ? pic(P.img, r && P.credit) : ''}${duo ? '<div class="dt">' : ''}<h1 class="q ${P.emoji ? 'emo' : ''} ${P.t.length > 90 ? 'lq' : ''}">${esc(P.t)}</h1>${P.clue ? `<p class="clue">${esc(P.clue)}</p>` : ''}${P.pts ? `<p class="worth">For ${num(P.pts)} points</p>` : ''}${duo ? '</div></div>' : ''}
+    return `<section class="ask ${P.img ? 'withpic' : ''} k-${MODE[P.mode].kind}">${P.sub ? `<p class="kick">${esc(P.sub)}</p>` : ''}${duo ? '<div class="duo">' : ''}${P.img ? pic(P.img, r && P.credit, P.peel) : ''}${duo ? '<div class="dt">' : ''}<h1 class="q ${P.emoji ? 'emo' : ''} ${P.t.length > 90 ? 'lq' : ''}">${esc(P.t)}</h1>${P.clue ? `<p class="clue">${esc(P.clue)}</p>` : ''}${P.pts ? `<p class="worth">For ${num(P.pts)} points</p>` : ''}${duo ? '</div></div>' : ''}
     ${P.opts ? options(P) : ''}${P.items ? `<ol class="cards ${r ? 'done' : ''}">${(r ? r.order : P.items).map(([, t], i) => `<li><span class="bdg ${r ? 'num' : 'b' + i}">${r ? i + 1 : LET[i]}</span>${esc(t)}</li>`).join('')}</ol>` : ''}
     ${r?.a ? `<div class="ans"><span>Answer</span><b>${esc(r.a)}</b>${r.bonus ? `<i>${esc(r.bonus)}</i>` : ''}</div>` : r?.bonus ? `<p class="note">${esc(r.bonus)}</p>` : ''}${r?.x ? `<p class="note">${esc(r.x)}</p>` : ''}${winners(P)}${P.ph === 'closed' ? '<p class="shut">Answers are closed</p>' : ''}${answered(P)}</section>`;
   },
