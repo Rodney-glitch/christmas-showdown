@@ -74,6 +74,10 @@ declare r xms_rooms := xms_room(p_code, p_token); begin
 create or replace function xms_wrongs(p_code text, p_token text) returns jsonb language plpgsql security definer set search_path = public as $$
 declare r xms_rooms := xms_room(p_code, p_token); begin
   return coalesce((select jsonb_object_agg(q->>'id', jsonb_build_object('a', coalesce(q->'a', q->'c'), 'w', q->'w')) from xms_bank b, jsonb_each(b.data) m, jsonb_array_elements(m.value) q where b.id = 1 and q ? 'w'), '{}'); end $$;
+-- questions written after an event was created (nw = batch number)
+create or replace function xms_new_questions(p_code text, p_token text) returns jsonb language plpgsql security definer set search_path = public as $$
+declare r xms_rooms := xms_room(p_code, p_token); begin
+  return (select jsonb_build_object('n', coalesce(max((q->>'nw')::int), 0), 'l', coalesce(jsonb_agg(jsonb_build_object('m', m.key, 'q', q) order by m.key, n), '[]')) from xms_bank b, jsonb_each(b.data) m, jsonb_array_elements(m.value) with ordinality x(q, n) where b.id = 1 and q ? 'nw'); end $$;
 create or replace function xms_poll(p_code text, p_token text) returns jsonb language plpgsql security definer set search_path = public as $$
 begin return xms_live(xms_room(p_code, p_token)); end $$;
 create or replace function xms_save_bank(p_code text, p_token text, p_bank jsonb) returns jsonb language plpgsql security definer set search_path = public as $$

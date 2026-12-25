@@ -33,7 +33,7 @@ async function openEvent(code) {
   S.set.phones ??= true; E = engine(S, bank, {join: () => `${BASE}?c=${code}`}); remember(code, C.token, C.tv, S.name); history.replaceState(0, '', '#' + code);
   ch?.close(); ch = new BroadcastChannel('xms:' + code); ch.onmessage = e => { if (e.data.hello && P) ch.postMessage({P, at: pubAt}) };
   if (srv) { E.syncPlayers(srv.players); E.syncVotes(srv.vkey, votes) }
-  shell(); commit(); clearTimeout(pollT); poll(); if (srv) addChoices();
+  shell(); commit(); clearTimeout(pollT); poll(); if (srv) { addChoices(); addNew() }
 }
 
 /* saving and syncing -------------------------------------------------------- */
@@ -111,6 +111,10 @@ let bankAt = 0, bankT, bankBusy = false;
 // events made before tap-to-answer: fetch the ready-made wrong answers, and never touch a question whose answer was edited
 async function addChoices() { const need = () => TYPED.flatMap(id => (bank[id] || []).filter(q => !q.w && (id !== 'X01' || q.final))), code = C.code; if (!need().length) return;
   try { const w = await api('xms_wrongs', {p_code: code, p_token: C.token}); if (C?.code !== code) return; let n = 0; for (const q of need()) if (w[q.id] && w[q.id].a === (q.a ?? q.c)) { q.w = w[q.id].w; n++ } if (n) saveBank() } catch {} }
+// questions written after this event was made: add each batch once, so any the host deletes stay deleted
+async function addNew() { const code = C.code; try { const r = await api('xms_new_questions', {p_code: code, p_token: C.token}); if (C?.code !== code || !(r.n > (S.nq || 0))) return; const got = {};
+    for (const {m, q} of r.l) if (MODE[m] && q.nw > (S.nq || 0) && !(bank[m] ||= []).some(x => x.id === q.id)) { bank[m].push(q); (got[m] ||= []).push(q.id) }
+    S.nq = r.n; const ms = Object.keys(got); if (!ms.length) return commit(); ms.forEach(m => E.sync(m, got[m])); saveBank(); toast(`New questions added: ${ms.map(m => `${got[m].length} in ${MODE[m].t}`).join(', ')}`, false) } catch {} }
 function saveBank() { bankAt++; commit(); clearTimeout(bankT); bankT = setTimeout(sendBank, 500) }
 async function sendBank() { if (bankBusy || !C || !bankAt) return; bankBusy = true; const at = bankAt, code = C.code; let wait = 0;
   try { await api('xms_save_bank', {p_code: code, p_token: C.token, p_bank: bank}, 20000); if (C?.code === code && bankAt === at) { bankAt = 0; keep() } else wait = 100 } catch (e) { wait = 4000; if (!(e instanceof NetError)) toast('Saved on this computer. ' + e.message) }
